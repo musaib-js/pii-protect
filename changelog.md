@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.6
+
+### Added
+
+- **`SQLiteStorage` backend.** Persists the vault in a local SQLite file, with
+  an access log. Uses the standard library, so no extra is needed.
+
 ## 0.3.5
 
 ### Added

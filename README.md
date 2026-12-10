@@ -17,14 +17,14 @@ references, and more), and gives you several ways to handle it:
 There is no server, no API, and no hard dependency on any particular
 database — it's a library you import and call directly. Where your
 encrypted PII values live is a pluggable choice: in-memory, a local file,
-Redis, or PostgreSQL, or a backend you write yourself.
+SQLite, Redis, or PostgreSQL, or a backend you write yourself.
 
 ---
 
 ## Install
 
 ```bash
-pip install pii-protect                      # core: regex detection + in-memory/filesystem storage
+pip install pii-protect                      # core: regex detection + in-memory/filesystem/SQLite storage
 pip install "pii-protect[postgres]"           # + PostgreSQL storage backend
 pip install "pii-protect[redis]"              # + Redis storage backend
 pip install "pii-protect[spacy]"              # + spaCy NER layer (PERSON/ORG/GPE)
@@ -374,6 +374,7 @@ flowchart TD
     subgraph STORAGE["StorageBackend (pii_protect.storage)"]
         MEM["InMemoryStorage"]
         FILE["FileSystemStorage"]
+        SQLITE["SQLiteStorage"]
         REDIS["RedisStorage"]
         PG["PostgresStorage"]
     end
@@ -482,16 +483,17 @@ A backend implements:
 | `replace_ciphertext(token_value, ciphertext, iv, tag)` | Overwrite ciphertext in place -- also powers key rotation      |
 | `log_access(...)` _(optional)_                         | Audit hook, no-op by default                                   |
 
-Four implementations ship out of the box:
+Five implementations ship out of the box:
 
 | Backend             | Persistence                                                    | Extra required          | Notes                                                      |
 | ------------------- | -------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------- |
 | `InMemoryStorage`   | None (process lifetime)                                        | --                      | tests, short scripts                                       |
 | `FileSystemStorage` | Single JSON file, atomic writes, reloads from disk on every op | --                      | single-process, no external infra                          |
+| `SQLiteStorage`     | Local database file, auto-created schema                       | --                      | single host, safe across processes, audit-loggable         |
 | `RedisStorage`      | Redis hashes per token                                         | `pii-protect[redis]`    | shared across processes/hosts                              |
 | `PostgresStorage`   | Relational table, auto-migrated schema                         | `pii-protect[postgres]` | shared, queryable, audit-loggable, cascading scope deletes |
 
-Writing a fifth backend (S3, DynamoDB, Vault, etc.) means subclassing
+Writing your own backend (S3, DynamoDB, Vault, etc.) means subclassing
 `StorageBackend` and implementing the methods above -- `PIIMaskingEngine`
 needs no changes.
 
@@ -741,10 +743,11 @@ configured categories but callers should still be able to pass their own.
 ## Storage backend examples
 
 ```python
-from pii_protect.storage import InMemoryStorage, FileSystemStorage, RedisStorage, PostgresStorage
+from pii_protect.storage import InMemoryStorage, FileSystemStorage, SQLiteStorage, RedisStorage, PostgresStorage
 
 InMemoryStorage()
 FileSystemStorage("./vault.json")
+SQLiteStorage("./vault.db")                                 # creates its own schema on connect()
 RedisStorage("redis://localhost:6379/0")
 PostgresStorage("postgresql://user:pass@host:5432/mydb")   # creates its own schema on connect()
 
